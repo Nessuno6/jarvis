@@ -141,4 +141,12 @@ class JarvisPrivacyEngineTest {
         )
         assertTrue(plan.shouldAnswerStrictlyOnDevice)
     }
+
+    @Test
+    fun updaterDetectsNewerSemanticVersions() {
+        assertTrue(com.nessuno6.jarvis.updater.GitHubUpdater.isNewerVersion("v1.2.1", "1.2.0"))
+        assertTrue(com.nessuno6.jarvis.updater.GitHubUpdater.isNewerVersion("2.0.0", "1.9.9"))
+        assertFalse(com.nessuno6.jarvis.updater.GitHubUpdater.isNewerVersion("1.2.0", "1.2.0"))
+        assertFalse(com.nessuno6.jarvis.updater.GitHubUpdater.isNewerVersion("1.1.0", "1.2.0"))
+    }
 }

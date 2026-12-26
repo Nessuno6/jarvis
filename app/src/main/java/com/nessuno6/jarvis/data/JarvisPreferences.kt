@@ -96,6 +96,14 @@ class JarvisPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_NOW_BAR_LIVE, false)
         set(value) = prefs.edit().putBoolean(KEY_NOW_BAR_LIVE, value).apply()
 
+    var autoCheckUpdatesEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
+
+    var lastUpdateCheckMs: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, value).apply()
+
     fun resetPrivacyDefaults() {
         prefs.edit()
             .putString(KEY_PRIVACY_MODE, PrivacyMode.PRIVATE_HYBRID.key)
@@ -128,5 +136,7 @@ class JarvisPreferences(context: Context) {
         private const val KEY_SCREEN_SECURE = "screen_secure"
         private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
         private const val KEY_NOW_BAR_LIVE = "now_bar_live"
+        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
     }
 }

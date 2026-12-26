@@ -26,6 +26,8 @@ import com.nessuno6.jarvis.data.SiAiConfig
 import com.nessuno6.jarvis.data.SiConnectionStatus
 import com.nessuno6.jarvis.data.SiStats
 import com.nessuno6.jarvis.data.ThinkingLevel
+import com.nessuno6.jarvis.updater.GitHubUpdater
+import com.nessuno6.jarvis.updater.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +72,10 @@ data class JarvisUiState(
     val screenPrivacyFlagSecure: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val nowBarLiveEnabled: Boolean = false,
+    val autoCheckUpdatesEnabled: Boolean = true,
+    val updateInfo: UpdateInfo? = null,
+    val isCheckingUpdate: Boolean = false,
+    val updateDownloadProgress: Float? = null,
     // Connected ecosystem state
     val siStatus: SiConnectionStatus = SiConnectionStatus.NOT_INSTALLED,
     val siStats: SiStats? = null,
@@ -145,9 +151,14 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                     screenPrivacyFlagSecure = prefs.screenPrivacyFlagSecure,
                     biometricLockEnabled = prefs.biometricLockEnabled,
                     nowBarLiveEnabled = prefs.nowBarLiveEnabled,
+                    autoCheckUpdatesEnabled = prefs.autoCheckUpdatesEnabled,
                 )
             }
             refreshEcosystemStatus()
+            val twelveHoursMs = 12L * 60L * 60L * 1000L
+            if (prefs.autoCheckUpdatesEnabled && System.currentTimeMillis() - prefs.lastUpdateCheckMs >= twelveHoursMs) {
+                checkForUpdates(silent = true)
+            }
         }
     }
 
@@ -567,6 +578,54 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             com.nessuno6.jarvis.JarvisLiveService.stop(ctx)
             showToast("Now Bar live notification turned off")
+        }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        prefs.autoCheckUpdatesEnabled = enabled
+        _state.update { it.copy(autoCheckUpdatesEnabled = enabled) }
+        if (enabled) {
+            GitHubUpdater.scheduleDailyUpdateCheck(ctx)
+        } else {
+            GitHubUpdater.cancelDailyUpdateCheck(ctx)
+        }
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_state.value.isCheckingUpdate) return
+        viewModelScope.launch {
+            _state.update { it.copy(isCheckingUpdate = true) }
+            val res = GitHubUpdater.checkForUpdate(ctx)
+            res.onSuccess { info ->
+                _state.update { it.copy(updateInfo = info, isCheckingUpdate = false) }
+                if (!silent) {
+                    showToast(
+                        if (info.hasUpdate) "Update v${info.latestVersion} available"
+                        else "Jarvis v${info.currentVersion} is up to date",
+                    )
+                }
+            }.onFailure { err ->
+                _state.update { it.copy(isCheckingUpdate = false) }
+                if (!silent) showToast(err.message ?: "Update check failed")
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val url = _state.value.updateInfo?.apkDownloadUrl
+        if (url.isNullOrBlank()) {
+            showToast("No APK asset attached to this release")
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(updateDownloadProgress = 0.01f) }
+            val res = GitHubUpdater.downloadAndInstallApk(ctx, url) { p ->
+                _state.update { it.copy(updateDownloadProgress = p) }
+            }
+            _state.update { it.copy(updateDownloadProgress = null) }
+            res.onFailure { err ->
+                showToast(err.message ?: "Failed to download update")
+            }
         }
     }
 

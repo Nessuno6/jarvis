@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.nessuno6.jarvis.BuildConfig
 import com.nessuno6.jarvis.R
 import com.nessuno6.jarvis.ai.GoogleGeminiClient
 import com.nessuno6.jarvis.apps.EcosystemAppHub
@@ -110,6 +111,7 @@ fun SettingsScreen(
                         }
                         Column(Modifier.weight(1f)) {
                             ConnectedAppsCard(state, vm, context, onRequestSiPermission, onRequestBesConnection)
+                            AppUpdatesCard(state, vm)
                         }
                     }
                 }
@@ -122,6 +124,9 @@ fun SettingsScreen(
                 }
                 item(key = "connected-apps") {
                     ConnectedAppsCard(state, vm, context, onRequestSiPermission, onRequestBesConnection)
+                }
+                item(key = "app-updates") {
+                    AppUpdatesCard(state, vm)
                 }
             }
         }
@@ -449,6 +454,48 @@ private fun ConnectedAppsCard(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun AppUpdatesCard(state: JarvisUiState, vm: JarvisViewModel) {
+    val info = state.updateInfo
+    val progress = state.updateDownloadProgress
+
+    OneUiSectionLabel("App Updates")
+    OneUiCardGroup {
+        CompactSwitchRow(
+            title = "Auto-check GitHub Releases",
+            summary = "Checks Nessuno6/jarvis daily in the background",
+            checked = state.autoCheckUpdatesEnabled,
+            onCheckedChange = vm::setAutoCheckUpdates,
+        )
+        OneUiListRow(
+            title = "Jarvis v${BuildConfig.VERSION_NAME}",
+            value = when {
+                progress != null -> "Downloading ${(progress * 100).toInt()}%..."
+                state.isCheckingUpdate -> "Checking GitHub..."
+                info?.hasUpdate == true -> "Update v${info.latestVersion} available"
+                info != null -> "Up to date"
+                else -> "GitHub Releases"
+            },
+            summary = if (info?.hasUpdate == true) info.releaseNotes.lineSequence().firstOrNull() else null,
+            // ONEUI-FALLBACK: sync
+            leadingIcon = painterResource(R.drawable.jrv_ic_sync),
+            showDivider = false,
+            trailing = {
+                if (info?.hasUpdate == true && !info.apkDownloadUrl.isNullOrBlank()) {
+                    OneUiCapsuleButton(
+                        text = if (progress != null) "${(progress * 100).toInt()}%" else "Install",
+                        enabled = progress == null,
+                        onClick = vm::downloadAndInstallUpdate,
+                    )
+                } else {
+                    OneUiTextButton("Check") { vm.checkForUpdates(silent = false) }
+                }
+            },
+            onClick = { vm.checkForUpdates(silent = false) },
+        )
     }
 }
 
