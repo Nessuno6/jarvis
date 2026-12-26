@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="voice_ask"
+        android:enabled="true"
+        android:icon="@drawable/oui_ic_foldable_voice"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="com.nessuno6.jarvis.ACTION_VOICE_ASK"
+            android:targetPackage="com.nessuno6.jarvis"
+            android:targetClass="com.nessuno6.jarvis.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="private_session"
+        android:enabled="true"
+        android:icon="@drawable/oui_ic_category_security_privacy"
+        android:shortcutShortLabel="@string/shortcut_private_short"
+        android:shortcutLongLabel="@string/shortcut_private_long">
+        <intent
+            android:action="com.nessuno6.jarvis.ACTION_PRIVATE_SESSION"
+            android:targetPackage="com.nessuno6.jarvis"
+            android:targetClass="com.nessuno6.jarvis.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@drawable/oui_tw_ic_ab_edit_mtrl"
+        android:shortcutShortLabel="@string/shortcut_new_short"
+        android:shortcutLongLabel="@string/shortcut_new_long">
+        <intent
+            android:action="com.nessuno6.jarvis.ACTION_NEW_CHAT"
+            android:targetPackage="com.nessuno6.jarvis"
+            android:targetClass="com.nessuno6.jarvis.MainActivity" />
+    </shortcut>
+</shortcuts>

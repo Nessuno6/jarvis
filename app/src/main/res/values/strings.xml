@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jarvis</string>
+    <string name="share_ask_label">Ask Jarvis</string>
+    <string name="tile_jarvis_label">Ask Jarvis</string>
+    <string name="shortcut_voice_short">Voice ask</string>
+    <string name="shortcut_voice_long">Ask Jarvis by voice</string>
+    <string name="shortcut_private_short">Private chat</string>
+    <string name="shortcut_private_long">Start ephemeral private session</string>
+    <string name="shortcut_new_short">New chat</string>
+    <string name="shortcut_new_long">Start a new Jarvis conversation</string>
+</resources>

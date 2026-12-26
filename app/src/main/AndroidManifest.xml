@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Ecosystem cross-app permissions (Zero-Trust, user-approved) -->
+    <uses-permission android:name="com.nessuno6.systemintelligence.permission.ACCESS_INDEXED_FILES" />
+    <uses-permission android:name="com.deangelis.betterecosystemservices.permission.ACCESS_CONNECTED_DEVICES" />
+
+    <!-- Google Gemini API (HTTPS-only, governed by strict on-device privacy rules) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Optional voice input (transcribed on-device via System Intelligence Whisper or Android SpeechRecognizer) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Package visibility for all user ecosystem apps & safe action targets -->
+    <queries>
+        <package android:name="com.nessuno6.systemintelligence" />
+        <package android:name="com.nessuno6.mycollection" />
+        <package android:name="com.nessuno6.collectioncapture" />
+        <package android:name="com.nessuno6.spotlight" />
+        <package android:name="com.deangelis.betterecosystemservices" />
+        <package android:name="com.deangelis.betterecosystemservices.plugin.intelligence" />
+        <package android:name="com.deangelis.betterecosystemservices.plugin.connecteddevices" />
+        <package android:name="com.kakao.taxi" />
+        <package android:name="com.deang.photoguesser" />
+        <package android:name="com.nessuno6.chromaref" />
+        <package android:name="com.nessuno6.opennudge" />
+        <package android:name="com.samsung.android.app.notes" />
+        <package android:name="com.samsung.android.calendar" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.youtube" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="spotify" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".JarvisApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:resizeableActivity="true"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Jarvis"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Android Digital Assistant trigger -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- App Shortcuts & Quick Settings triggers -->
+            <intent-filter>
+                <action android:name="com.nessuno6.jarvis.ACTION_VOICE_ASK" />
+                <action android:name="com.nessuno6.jarvis.ACTION_PRIVATE_SESSION" />
+                <action android:name="com.nessuno6.jarvis.ACTION_NEW_CHAT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- Share text or links directly to Jarvis -->
+            <intent-filter android:label="@string/share_ask_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Quick Settings Tile to summon Jarvis from anywhere -->
+        <service
+            android:name=".JarvisTileService"
+            android:exported="true"
+            android:icon="@drawable/oui_tw_ic_ai_assistant"
+            android:label="@string/tile_jarvis_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- FileProvider for temporary on-device Whisper voice recordings -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>
