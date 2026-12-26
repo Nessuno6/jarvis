@@ -33,7 +33,7 @@ object EcosystemAppHub {
     const val PKG_NOW_BRIEF = "com.kakao.taxi"
     const val PKG_PHOTO_GUESSER = "com.deang.photoguesser"
     const val PKG_CHROMA_REF = "com.nessuno6.chromaref"
-    const val PKG_OPEN_NUDGE = "com.nessuno6.opennudge"
+    const val PKG_OPEN_NUDGE = "io.github.nessuno6.opennudge"
     const val PKG_SAMSUNG_NOTES = "com.samsung.android.app.notes"
     const val PKG_SPOTIFY = "com.spotify.music"
 

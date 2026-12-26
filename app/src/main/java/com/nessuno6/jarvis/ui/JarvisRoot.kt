@@ -84,6 +84,7 @@ fun JarvisRoot(
             .fillMaxSize()
             .background(c.background),
     ) {
+        val isWide = maxWidth >= 600.dp
         val isExpanded = maxWidth >= 840.dp
         val isShortHeight = maxHeight < 480.dp
         val hazeState = remember { HazeState() }
@@ -119,7 +120,7 @@ fun JarvisRoot(
                 SettingsScreen(
                     state = state,
                     vm = vm,
-                    isExpanded = isExpanded,
+                    isWide = isWide,
                     hazeState = hazeState,
                     onBack = { vm.setSettingsOpen(false) },
                     onRequestSiPermission = onRequestSiPermission,

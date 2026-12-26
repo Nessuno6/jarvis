@@ -29,6 +29,7 @@
         <package android:name="com.kakao.taxi" />
         <package android:name="com.deang.photoguesser" />
         <package android:name="com.nessuno6.chromaref" />
+        <package android:name="io.github.nessuno6.opennudge" />
         <package android:name="com.nessuno6.opennudge" />
         <package android:name="com.samsung.android.app.notes" />
         <package android:name="com.samsung.android.calendar" />
