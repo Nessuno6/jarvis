@@ -92,6 +92,10 @@ class JarvisPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
         set(value) = prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK, value).apply()
 
+    var nowBarLiveEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOW_BAR_LIVE, false)
+        set(value) = prefs.edit().putBoolean(KEY_NOW_BAR_LIVE, value).apply()
+
     fun resetPrivacyDefaults() {
         prefs.edit()
             .putString(KEY_PRIVACY_MODE, PrivacyMode.PRIVATE_HYBRID.key)
@@ -123,5 +127,6 @@ class JarvisPreferences(context: Context) {
         private const val KEY_SPEAK_REPLIES = "speak_replies"
         private const val KEY_SCREEN_SECURE = "screen_secure"
         private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
+        private const val KEY_NOW_BAR_LIVE = "now_bar_live"
     }
 }

@@ -66,6 +66,16 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            vm.setNowBarLiveEnabled(true)
+        } else {
+            vm.showToast("Allow notifications to show Jarvis in the Now Bar")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -148,6 +158,17 @@ class MainActivity : FragmentActivity() {
                             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
+                    onToggleNowBarLive = { enable ->
+                        if (!enable) {
+                            vm.setNowBarLiveEnabled(false)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            vm.setNowBarLiveEnabled(true)
+                        }
+                    },
                     onRequestBiometricUnlock = { promptBiometricUnlock() },
                 )
             }
@@ -218,7 +239,7 @@ class MainActivity : FragmentActivity() {
             object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) = vm.setVoiceListening(true)
                 override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onRmsChanged(rmsdB: Float) = vm.updateVoiceRms(rmsdB)
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() = vm.setVoiceListening(false)
                 override fun onError(error: Int) {

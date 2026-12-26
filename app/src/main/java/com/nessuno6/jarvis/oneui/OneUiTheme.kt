@@ -66,7 +66,8 @@ val OneUiLightColors = OneUiColors(
     divider = Color(0x14000000), glass = Color(0xCCFCFCFF), glassTint = Color.Transparent, glassRim = Color(0x0D000000),
     pressed = Color(0x1A000000), selectedCapsule = Color(0x21000000), scrim = Color(0x0D000000), searchPill = OneUiGray.G01,
     toast = Color(0xF23A3A3D), onToast = OneUiGray.G01,
-    accent = Color(0xFF387AFF), positive = Color(0xFF25B871), negative = Color(0xFFE8453C), warning = Color(0xFFF59E1B),
+    accent = Color(0xFFF26419), // ONEUI-OK: user-requested orange accent
+    positive = Color(0xFF25B871), negative = Color(0xFFE8453C), warning = Color(0xFFF59E1B),
 )
 
 val OneUiDarkColors = OneUiColors(
@@ -76,7 +77,8 @@ val OneUiDarkColors = OneUiColors(
     divider = Color(0x1AFFFFFF), glass = Color(0xCC3A3A3D), glassTint = Color(0x1AFFFFFF), glassRim = Color(0x1FFFFFFF),
     pressed = Color(0x33FFFFFF), selectedCapsule = Color(0x3DFFFFFF), scrim = Color(0x0D000000), searchPill = Color(0xFF313131),
     toast = Color(0xF24D4D52), onToast = OneUiGray.G01,
-    accent = Color(0xFF528BFF), positive = Color(0xFF197E70), negative = Color(0xFFFF6B61), warning = Color(0xFFFFB547),
+    accent = Color(0xFFFF8533), // ONEUI-OK: user-requested orange accent (dark)
+    positive = Color(0xFF197E70), negative = Color(0xFFFF6B61), warning = Color(0xFFFFB547),
 )
 
 /** Radii [DECODED]: capsule = CircleShape (999dp), card 26, panel 28. */

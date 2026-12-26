@@ -38,13 +38,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
@@ -53,23 +50,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.nessuno6.jarvis.R
-import com.nessuno6.jarvis.ai.GoogleGeminiClient
 import com.nessuno6.jarvis.data.ChatSession
 import com.nessuno6.jarvis.data.JarvisAction
 import com.nessuno6.jarvis.data.JarvisActionType
 import com.nessuno6.jarvis.data.JarvisMessage
-import com.nessuno6.jarvis.data.PrivacyMode
 import com.nessuno6.jarvis.oneui.OneUi
 import com.nessuno6.jarvis.oneui.OneUiAction
-import com.nessuno6.jarvis.oneui.OneUiBottomEdgeVeil
 import com.nessuno6.jarvis.oneui.OneUiCapsuleButton
-import com.nessuno6.jarvis.oneui.OneUiCardGroup
 import com.nessuno6.jarvis.oneui.OneUiDimens
 import com.nessuno6.jarvis.oneui.OneUiGray
-import com.nessuno6.jarvis.oneui.OneUiListRow
 import com.nessuno6.jarvis.oneui.OneUiShapes
 import com.nessuno6.jarvis.oneui.OneUiTopActionPill
 import com.nessuno6.jarvis.oneui.OneUiTopEdgeVeil
@@ -83,343 +73,237 @@ import dev.chrisbanes.haze.hazeSource
 fun ChatScreen(
     state: JarvisUiState,
     vm: JarvisViewModel,
-    isWide: Boolean,
     isExpanded: Boolean,
     isShortHeight: Boolean,
     hazeState: HazeState,
-    bottomBar: (@Composable (Modifier) -> Unit)?,
+    onOpenSettings: () -> Unit,
     onToggleVoiceInput: () -> Unit,
 ) {
     val c = OneUi.colors
-    var showSessionsDialog by rememberSaveable { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxSize()) {
-        // Expanded tablet / DeX list-detail: persistent sessions pane alongside chat
-        if (isExpanded) {
-            SessionsSidebarPane(
-                sessions = state.sessions,
-                activeSessionId = state.activeSessionId,
-                isEphemeral = state.isEphemeralSession,
-                onSelect = vm::openSession,
-                onDelete = vm::deleteSession,
-                onNewChat = { vm.startNewSession(ephemeral = false) },
-                onPrivateChat = { vm.startNewSession(ephemeral = true) },
-            )
-        }
+    Box(Modifier.fillMaxSize().background(c.background)) {
+        // Full-screen U-shaped ambient orange aura (copied from My Collection audio recorder)
+        JarvisOrangeAuraBackground(
+            isListening = state.isListeningVoice,
+            isThinking = state.isThinking,
+            rmsLevel = state.voiceRmsLevel,
+        )
 
-        val listState = rememberLazyListState()
-        LaunchedEffect(state.messages.size, state.isThinking) {
-            if (state.messages.isNotEmpty()) {
-                listState.animateScrollToItem((state.messages.size - 1).coerceAtLeast(0))
+        Row(Modifier.fillMaxSize()) {
+            // Expanded tablet / DeX: subtle left history rail
+            if (isExpanded && state.sessions.isNotEmpty()) {
+                SimpleSessionsRail(
+                    sessions = state.sessions,
+                    activeSessionId = state.activeSessionId,
+                    isEphemeral = state.isEphemeralSession,
+                    onSelect = vm::openSession,
+                    onDelete = vm::deleteSession,
+                    onNewChat = { vm.startNewSession(ephemeral = false) },
+                )
             }
-        }
 
-        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val composerBottomPadding = if (bottomBar != null) {
-            OneUiDimens.BottomNavHeight + OneUiDimens.BottomNavOffset + 12.dp
-        } else {
-            16.dp
-        }
-        val listBottomClearance = navBottom + composerBottomPadding + 84.dp
+            val listState = rememberLazyListState()
+            LaunchedEffect(state.messages.size, state.isThinking) {
+                if (state.messages.isNotEmpty()) {
+                    listState.animateScrollToItem((state.messages.size - 1).coerceAtLeast(0))
+                }
+            }
 
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().hazeSource(hazeState),
-                contentPadding = PaddingValues(
-                    start = OneUiDimens.PageMargin,
-                    end = OneUiDimens.PageMargin,
-                    top = if (isShortHeight) 68.dp else 96.dp,
-                    bottom = listBottomClearance,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (state.messages.isEmpty()) {
-                    item(key = "jarvis-hero-empty") {
-                        JarvisEmptyHero(
-                            state = state,
-                            isShortHeight = isShortHeight,
-                            onPromptClick = { vm.sendMessage(it) },
-                            onOpenPrivacy = { vm.selectTab(2) },
-                            onOpenApps = { vm.selectTab(1) },
-                        )
-                    }
-                } else {
-                    items(state.messages, key = { it.id }) { msg ->
-                        ChatBubbleItem(
-                            message = msg,
-                            onInspectAudit = { vm.inspectMessageAudit(msg) },
-                            onExecuteAction = vm::executeAction,
-                        )
-                    }
-                    if (state.isThinking) {
-                        item(key = "jarvis-thinking") {
-                            ThinkingCard(
-                                label = if (state.privacyMode == PrivacyMode.ON_DEVICE_ONLY) {
-                                    "Jarvis is thinking on-device..."
-                                } else {
-                                    "Jarvis is filtering context & reasoning..."
-                                },
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().hazeSource(hazeState),
+                    contentPadding = PaddingValues(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = if (isShortHeight) 64.dp else 88.dp,
+                        bottom = navBottom + 112.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (state.messages.isEmpty()) {
+                        item(key = "jarvis-calm-hero") {
+                            CalmJarvisHero(
+                                isEphemeral = state.isEphemeralSession,
+                                isListening = state.isListeningVoice,
+                                isShortHeight = isShortHeight,
+                                onPromptClick = { vm.sendMessage(it) },
                             )
+                        }
+                    } else {
+                        items(state.messages, key = { it.id }) { msg ->
+                            SimpleChatBubble(
+                                message = msg,
+                                onInspectAudit = { vm.inspectMessageAudit(msg) },
+                                onExecuteAction = vm::executeAction,
+                            )
+                        }
+                        if (state.isThinking) {
+                            item(key = "jarvis-thinking") {
+                                Row(
+                                    modifier = Modifier
+                                        .widthIn(max = 640.dp)
+                                        .fillMaxWidth()
+                                        .clip(OneUiShapes.Card)
+                                        .background(c.surface.copy(alpha = 0.92f))
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    JarvisOrangeEqualizerBars(active = true, rmsLevel = 0.55f)
+                                    Text("Thinking...", style = OneUi.type.body, color = c.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            // Progressive edge veils
-            OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
-            OneUiBottomEdgeVeil(
-                hazeState = hazeState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                height = if (bottomBar != null) 156.dp else 110.dp,
-            )
+                OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
 
-            // Top bar: Left privacy pill + Right One UI 48dp glass action pill
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(top = OneUiDimens.TopPillTopOffset, start = 12.dp)
-                    .height(OneUiDimens.TopPillHeight)
-                    .oneUiGlass(hazeState, CircleShape)
-                    .recoilClickable(RecoilKind.Button, CircleShape) { vm.selectTab(2) }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.oui_tw_ic_ai_assistant),
-                    contentDescription = "Jarvis",
-                    tint = if (state.isEphemeralSession) c.positive else c.accent,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = if (state.isEphemeralSession) "Jarvis · Private" else "Jarvis",
-                    style = OneUi.type.button,
-                    color = c.onSurface,
-                )
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (state.privacyMode == PrivacyMode.ON_DEVICE_ONLY) c.positive.copy(alpha = 0.16f)
-                            else c.accent.copy(alpha = 0.14f),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                // Minimal top-left wordmark (clean, zero clutter)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(top = OneUiDimens.TopPillTopOffset + 8.dp, start = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Icon(
+                        painterResource(R.drawable.ic_jarvis_nowbar),
+                        contentDescription = null,
+                        tint = c.accent,
+                        modifier = Modifier.size(22.dp),
+                    )
                     Text(
-                        text = state.privacyMode.shortLabel,
-                        style = OneUi.type.caption,
-                        color = if (state.privacyMode == PrivacyMode.ON_DEVICE_ONLY) c.positive else c.accent,
-                        fontWeight = FontWeight.SemiBold,
+                        text = if (state.isEphemeralSession) "Jarvis · Private" else "Jarvis",
+                        style = OneUi.type.toolbarTitle,
+                        color = c.onSurface,
                     )
                 }
-            }
 
-            val topActions = buildList {
-                if (!isExpanded && state.sessions.isNotEmpty()) {
-                    add(
+                // Minimal top-right 48dp glass pill: just New chat + Settings
+                OneUiTopActionPill(
+                    actions = listOf(
                         OneUiAction(
-                            // ONEUI-FALLBACK: search
-                            icon = painterResource(R.drawable.jrv_ic_search),
-                            label = "History",
-                            onClick = { showSessionsDialog = true },
+                            icon = painterResource(R.drawable.oui_tw_ic_ab_edit_mtrl),
+                            label = "New chat",
+                            onClick = { vm.startNewSession(ephemeral = false) },
                         ),
-                    )
-                }
-                add(
-                    OneUiAction(
-                        // ONEUI-FALLBACK: lock
-                        icon = painterResource(R.drawable.jrv_ic_lock),
-                        label = if (state.isEphemeralSession) "Exit private session" else "Start private session",
-                        onClick = vm::toggleEphemeralSession,
+                        OneUiAction(
+                            icon = painterResource(R.drawable.oui_tw_ic_ab_setting_mtrl),
+                            label = "Settings",
+                            onClick = onOpenSettings,
+                        ),
                     ),
+                    hazeState = hazeState,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = OneUiDimens.TopPillTopOffset, end = OneUiDimens.TopPillEndMargin),
                 )
-                add(
-                    OneUiAction(
-                        icon = painterResource(R.drawable.oui_tw_ic_ab_edit_mtrl),
-                        label = "New chat",
-                        onClick = { vm.startNewSession(ephemeral = false) },
-                    ),
-                )
-            }
-            OneUiTopActionPill(
-                actions = topActions,
-                hazeState = hazeState,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = OneUiDimens.TopPillTopOffset, end = OneUiDimens.TopPillEndMargin),
-            )
 
-            // Thumb-zone floating glass composer + floating bottom navigation capsule
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                JarvisComposerPill(
+                // Iconic floating Bixby/My Collection style orange capsule in the thumb zone
+                JarvisFloatingVoiceComposer(
                     draft = state.inputDraft,
                     isListening = state.isListeningVoice,
                     isThinking = state.isThinking,
                     isEphemeral = state.isEphemeralSession,
+                    rmsLevel = state.voiceRmsLevel,
                     hazeState = hazeState,
                     onDraftChange = vm::updateDraft,
                     onToggleVoice = onToggleVoiceInput,
-                    onSendOnDevice = { vm.sendMessage(forceOnDevice = true) },
                     onSend = { vm.sendMessage(forceOnDevice = false) },
                     modifier = Modifier
-                        .widthIn(max = 680.dp)
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
-                if (bottomBar != null) {
-                    bottomBar(Modifier.padding(bottom = OneUiDimens.BottomNavOffset))
-                } else {
-                    Spacer(Modifier.height(8.dp))
-                }
             }
         }
-    }
-
-    if (showSessionsDialog) {
-        SessionsModalDialog(
-            sessions = state.sessions,
-            activeSessionId = state.activeSessionId,
-            onSelect = {
-                vm.openSession(it)
-                showSessionsDialog = false
-            },
-            onDelete = vm::deleteSession,
-            onDismiss = { showSessionsDialog = false },
-        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun JarvisEmptyHero(
-    state: JarvisUiState,
+private fun CalmJarvisHero(
+    isEphemeral: Boolean,
+    isListening: Boolean,
     isShortHeight: Boolean,
     onPromptClick: (String) -> Unit,
-    onOpenPrivacy: () -> Unit,
-    onOpenApps: () -> Unit,
 ) {
     val c = OneUi.colors
-    val connectedCount = state.ecosystemApps.count { it.connected }
-    val activeKeyReady = state.apiKeys.any { it.enabled } || state.siAiConfig?.hasApiKeys == true
-    val modelLabel = GoogleGeminiClient.displayNameFor(state.selectedModel)
-
     Column(
         modifier = Modifier
-            .widthIn(max = 640.dp)
+            .widthIn(max = 560.dp)
             .fillMaxWidth()
-            .padding(top = if (isShortHeight) 8.dp else 36.dp, bottom = 12.dp),
+            .padding(top = if (isShortHeight) 16.dp else 110.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Luminous J.A.R.V.I.S. orange core emblem
         Box(
             modifier = Modifier
-                .size(if (isShortHeight) 52.dp else 72.dp)
+                .size(if (isShortHeight) 54.dp else 72.dp)
                 .clip(CircleShape)
-                .background(c.accent.copy(alpha = 0.14f)),
+                .background(JarvisBrand.OrangeGradient),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painterResource(R.drawable.oui_tw_ic_ai_assistant),
+                painterResource(R.drawable.ic_jarvis_nowbar),
                 contentDescription = null,
-                tint = c.accent,
-                modifier = Modifier.size(if (isShortHeight) 28.dp else 38.dp),
+                tint = OneUiGray.G01,
+                modifier = Modifier.size(if (isShortHeight) 30.dp else 40.dp),
             )
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = if (state.isEphemeralSession) "Private Session" else "Hi, I'm Jarvis",
+                text = when {
+                    isListening -> "Listening..."
+                    isEphemeral -> "Private session"
+                    else -> "How can I help?"
+                },
                 style = if (isShortHeight) OneUi.type.toolbarTitle else OneUi.type.hero,
                 color = c.onSurface,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                text = if (state.isEphemeralSession) {
-                    "Zero disk history · FLAG_SECURE active · PII redaction enabled"
-                } else {
-                    "Your privacy-first assistant linked with $connectedCount of your apps"
-                },
-                style = OneUi.type.heroSubtitle,
-                color = c.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
         }
 
+        // Just 3 ultra-clean quick pills — no clutter
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StatusPillChip(
-                text = if (activeKeyReady) "$modelLabel · store=false" else "Add Google API key",
-                accent = if (activeKeyReady) c.accent else c.warning,
-                onClick = onOpenPrivacy,
-            )
-            StatusPillChip(
-                text = "${state.privacyMode.label} · PII ${if (state.redactPiiBeforeCloud) "Redacted" else "Off"}",
-                accent = c.positive,
-                onClick = onOpenPrivacy,
-            )
-            StatusPillChip(
-                text = "$connectedCount linked apps",
-                accent = c.onSurfaceVariant,
-                onClick = onOpenApps,
-            )
-        }
-
-        OneUiCardGroup {
-            val suggestions = listOf(
-                "What's on my calendar today?" to "Checked strictly on-device via System Intelligence",
-                "Check my paired devices battery" to "Reads Better Ecosystem Services locally",
-                "Open NowBrief and summarize my day" to "Links directly to NowBrief & local calendar",
-                "Draft a clean shopping list and save it to My Collection" to "Creates a one-tap Save to My Collection action",
-            )
-            suggestions.forEachIndexed { i, (prompt, hint) ->
-                OneUiListRow(
-                    title = prompt,
-                    summary = hint,
-                    leadingIcon = painterResource(
-                        when (i) {
-                            // ONEUI-FALLBACK: calendar_today
-                            0 -> R.drawable.jrv_ic_calendar
-                            1 -> R.drawable.oui_list_ic_mobile
-                            2 -> R.drawable.oui_ic_news
-                            else -> R.drawable.oui_tw_ic_ab_edit_mtrl
-                        },
-                    ),
-                    showDivider = i < suggestions.lastIndex,
-                    onClick = { onPromptClick(prompt) },
-                )
-            }
+            QuickPromptPill("Calendar today") { onPromptClick("What's on my calendar today?") }
+            QuickPromptPill("Device batteries") { onPromptClick("Check my paired devices battery") }
+            QuickPromptPill("Open NowBrief") { onPromptClick("Open NowBrief") }
         }
     }
 }
 
 @Composable
-private fun StatusPillChip(text: String, accent: Color, onClick: () -> Unit) {
+private fun QuickPromptPill(label: String, onClick: () -> Unit) {
+    val c = OneUi.colors
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(OneUi.colors.surface)
+            .background(c.surface.copy(alpha = 0.88f))
             .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Text(text = text, style = OneUi.type.caption, color = accent, fontWeight = FontWeight.Medium)
+        Text(text = label, style = OneUi.type.chip, color = c.onSurface)
     }
 }
 
 @Composable
-private fun ChatBubbleItem(
+private fun SimpleChatBubble(
     message: JarvisMessage,
     onInspectAudit: () -> Unit,
     onExecuteAction: (JarvisAction) -> Unit,
@@ -427,17 +311,17 @@ private fun ChatBubbleItem(
     val c = OneUi.colors
     Column(
         modifier = Modifier
-            .widthIn(max = 640.dp)
+            .widthIn(max = 620.dp)
             .fillMaxWidth(),
         horizontalAlignment = if (message.isUser) Alignment.End else Alignment.Start,
     ) {
         if (message.isUser) {
             Box(
                 modifier = Modifier
-                    .widthIn(max = 520.dp)
+                    .widthIn(max = 480.dp)
                     .clip(OneUiShapes.Card)
-                    .background(c.accent)
-                    .padding(horizontal = 18.dp, vertical = 13.dp),
+                    .background(JarvisBrand.OrangePillGradient)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
                 Text(
                     text = message.text,
@@ -450,61 +334,15 @@ private fun ChatBubbleItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(OneUiShapes.Card)
-                    .background(c.surface)
+                    .background(c.surface.copy(alpha = 0.94f))
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            painterResource(R.drawable.oui_tw_ic_ai_assistant),
-                            contentDescription = null,
-                            tint = if (message.isPrivateOnDevice) c.positive else c.accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Jarvis",
-                            style = OneUi.type.sectionLabel,
-                            color = c.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (message.isPrivateOnDevice) c.positive.copy(alpha = 0.14f)
-                                else c.accent.copy(alpha = 0.14f),
-                            )
-                            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onInspectAudit)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = if (message.isPrivateOnDevice) "On-device · Audit" else "Cloud · Audit",
-                            style = OneUi.type.caption,
-                            color = if (message.isPrivateOnDevice) c.positive else c.accent,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-
                 Text(
                     text = message.text,
                     style = OneUi.type.body,
                     color = c.onSurface,
                 )
-
-                if (message.privacyBadge.isNotBlank()) {
-                    Text(
-                        text = message.privacyBadge,
-                        style = OneUi.type.caption,
-                        color = c.onSurfaceVariant,
-                    )
-                }
 
                 if (message.actions.isNotEmpty()) {
                     Row(
@@ -518,6 +356,21 @@ private fun ChatBubbleItem(
                         }
                     }
                 }
+
+                // Minimal 1-line engine/privacy footer (tap to inspect full audit)
+                Text(
+                    text = if (message.isPrivateOnDevice) {
+                        "On-device · ${message.engineLabel.ifBlank { "Private" }}"
+                    } else {
+                        "${message.engineLabel.ifBlank { "Gemini" }} · store=false"
+                    },
+                    style = OneUi.type.caption,
+                    color = if (message.isPrivateOnDevice) c.positive else c.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onInspectAudit)
+                        .padding(vertical = 2.dp),
+                )
             }
         }
     }
@@ -528,8 +381,7 @@ private fun ActionChipPill(action: JarvisAction, onClick: () -> Unit) {
     val c = OneUi.colors
     val iconRes = when (action.type) {
         JarvisActionType.OPEN_APP -> R.drawable.oui_subscreen_notification_icon_open_app
-        JarvisActionType.SAVE_TO_MY_COLLECTION -> R.drawable.oui_tw_ic_ab_edit_mtrl
-        JarvisActionType.SAVE_TO_SAMSUNG_NOTES -> R.drawable.oui_tw_ic_ab_edit_mtrl
+        JarvisActionType.SAVE_TO_MY_COLLECTION, JarvisActionType.SAVE_TO_SAMSUNG_NOTES -> R.drawable.oui_tw_ic_ab_edit_mtrl
         // ONEUI-FALLBACK: calendar_today
         JarvisActionType.ADD_CALENDAR_EVENT -> R.drawable.jrv_ic_calendar
         JarvisActionType.PROPOSE_SI_ACTION -> R.drawable.oui_ic_summarize_notification
@@ -546,208 +398,199 @@ private fun ActionChipPill(action: JarvisAction, onClick: () -> Unit) {
     }
     Row(
         modifier = Modifier
-            .height(36.dp)
+            .height(34.dp)
             .clip(CircleShape)
             .background(c.surfaceContainer)
             .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(
-            painterResource(iconRes),
-            contentDescription = null,
-            tint = c.accent,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = action.label,
-            style = OneUi.type.chip,
-            color = c.onSurface,
-            maxLines = 1,
-        )
+        Icon(painterResource(iconRes), null, tint = c.accent, modifier = Modifier.size(15.dp))
+        Text(text = action.label, style = OneUi.type.chip, color = c.onSurface, maxLines = 1)
     }
 }
 
-
+/**
+ * Floating bottom capsule modeled directly after My Collection's `VoiceCaptureOverlayActivity` pill:
+ * glowing J.A.R.V.I.S. badge · clean input · live 4-bar orange equalizer / send button.
+ */
 @Composable
-private fun ThinkingCard(label: String) {
-    val c = OneUi.colors
-    Row(
-        modifier = Modifier
-            .widthIn(max = 640.dp)
-            .fillMaxWidth()
-            .clip(OneUiShapes.Card)
-            .background(c.surface)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            painterResource(R.drawable.oui_tw_ic_ai_assistant),
-            contentDescription = null,
-            tint = c.accent,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(text = label, style = OneUi.type.body, color = c.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun JarvisComposerPill(
+private fun JarvisFloatingVoiceComposer(
     draft: String,
     isListening: Boolean,
     isThinking: Boolean,
     isEphemeral: Boolean,
+    rmsLevel: Float,
     hazeState: HazeState,
     onDraftChange: (String) -> Unit,
     onToggleVoice: () -> Unit,
-    onSendOnDevice: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = OneUi.colors
-    val shape = RoundedCornerShape(26.dp)
-    Row(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .oneUiGlass(hazeState, shape)
-            .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-            if (draft.isEmpty()) {
-                Text(
-                    text = when {
-                        isListening -> "Listening on-device..."
-                        isEphemeral -> "Ask Jarvis privately..."
-                        else -> "Ask Jarvis anything..."
-                    },
-                    style = OneUi.type.body,
-                    color = if (isListening) c.accent else c.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                textStyle = OneUi.type.body.copy(color = c.onSurface),
-                cursorBrush = SolidColor(c.accent),
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank() && !isThinking) onSend() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    val pillShape = RoundedCornerShape(28.dp)
 
-        // Voice button
+    Column(
+        modifier = modifier
+            .shadow(
+                elevation = if (c.isDark) 0.dp else 10.dp,
+                shape = pillShape,
+                ambientColor = JarvisBrand.VibrantOrange.copy(alpha = 0.22f),
+                spotColor = JarvisBrand.VibrantOrange.copy(alpha = 0.22f),
+            )
+            .oneUiGlass(hazeState, pillShape)
+            .padding(top = 6.dp, bottom = 8.dp, start = 14.dp, end = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Subtle top grab handle matching My Collection's floating voice recorder pill
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .width(26.dp)
+                .height(3.dp)
                 .clip(CircleShape)
-                .background(if (isListening) c.negative.copy(alpha = 0.16f) else Color.Transparent)
-                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onToggleVoice),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(
-                    if (isListening) {
-                        // ONEUI-FALLBACK: stop
-                        R.drawable.jrv_ic_stop
-                    } else {
-                        R.drawable.oui_ic_foldable_voice
-                    },
-                ),
-                contentDescription = if (isListening) "Stop voice input" else "Voice input",
-                tint = if (isListening) c.negative else c.onSurface,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+                .background(c.divider),
+        )
+        Spacer(Modifier.height(6.dp))
 
-        if (draft.isNotBlank() && !isThinking) {
-            // Force strictly on-device send for this single message
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .recoilClickable(RecoilKind.Button, CircleShape, onClick = onSendOnDevice),
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(JarvisBrand.OrangeGradient),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    // ONEUI-FALLBACK: lock
-                    painterResource(R.drawable.jrv_ic_lock),
-                    contentDescription = "Send strictly on-device",
-                    tint = c.positive,
-                    modifier = Modifier.size(20.dp),
+                    painterResource(R.drawable.ic_jarvis_nowbar),
+                    contentDescription = null,
+                    tint = OneUiGray.G01,
+                    modifier = Modifier.size(18.dp),
                 )
             }
-        }
 
-        // Send button
-        val canSend = draft.isNotBlank() && !isThinking
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(if (canSend) c.accent else c.surfaceContainer)
-                .recoilClickable(RecoilKind.Button, CircleShape, enabled = canSend, onClick = onSend),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.oui_ic_foldable_send),
-                contentDescription = "Send",
-                tint = if (canSend) Color.White else c.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+            Spacer(Modifier.width(12.dp))
+
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (draft.isEmpty()) {
+                    Text(
+                        text = when {
+                            isListening -> "Listening..."
+                            isEphemeral -> "Ask privately..."
+                            else -> "Ask Jarvis"
+                        },
+                        style = OneUi.type.listPrimary.copy(fontWeight = FontWeight.Medium),
+                        color = if (isListening) c.accent else c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    textStyle = OneUi.type.body.copy(color = c.onSurface),
+                    cursorBrush = SolidColor(c.accent),
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank() && !isThinking) onSend() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            if (isListening) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onToggleVoice),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        // ONEUI-FALLBACK: close
+                        painterResource(R.drawable.jrv_ic_close),
+                        contentDescription = "Stop listening",
+                        tint = c.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
+
+            if (draft.isNotBlank() && !isListening) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(JarvisBrand.OrangeGradient)
+                        .recoilClickable(RecoilKind.Button, CircleShape, enabled = !isThinking, onClick = onSend),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.oui_ic_foldable_send),
+                        contentDescription = "Send",
+                        tint = OneUiGray.G01,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else {
+                // Live 4-bar animated orange equalizer button (copied from My Collection recorder)
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onToggleVoice)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    JarvisOrangeEqualizerBars(
+                        active = isListening || isThinking,
+                        rmsLevel = if (isThinking) 0.55f else rmsLevel,
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SessionsSidebarPane(
+private fun SimpleSessionsRail(
     sessions: List<ChatSession>,
     activeSessionId: String,
     isEphemeral: Boolean,
     onSelect: (String) -> Unit,
     onDelete: (String) -> Unit,
     onNewChat: () -> Unit,
-    onPrivateChat: () -> Unit,
 ) {
     val c = OneUi.colors
     Column(
         modifier = Modifier
-            .width(268.dp)
+            .width(240.dp)
             .fillMaxHeight()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(start = 6.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OneUiCapsuleButton(text = "New", modifier = Modifier.weight(1f), onClick = onNewChat)
-            OneUiCapsuleButton(
-                text = if (isEphemeral) "Private ●" else "Private",
-                modifier = Modifier.weight(1f),
-                onClick = onPrivateChat,
-            )
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        OneUiCapsuleButton(text = "New chat", modifier = Modifier.fillMaxWidth(), onClick = onNewChat)
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(sessions, key = { it.id }) { s ->
                 val selected = s.id == activeSessionId && !isEphemeral
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) c.surface else Color.Transparent)
-                        .recoilClickable(RecoilKind.List, RoundedCornerShape(16.dp)) { onSelect(s.id) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .clip(OneUiShapes.TileSmall)
+                        .background(if (selected) c.surface.copy(alpha = 0.9f) else Color.Transparent)
+                        .recoilClickable(RecoilKind.List, OneUiShapes.TileSmall) { onSelect(s.id) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = s.title.ifBlank { "Conversation" },
+                        text = s.title.ifBlank { "Chat" },
                         style = OneUi.type.body,
                         color = if (selected) c.accent else c.onSurface,
                         maxLines = 1,
@@ -756,80 +599,19 @@ private fun SessionsSidebarPane(
                     )
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(28.dp)
                             .recoilClickable(RecoilKind.Button, CircleShape) { onDelete(s.id) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             // ONEUI-FALLBACK: delete
                             painterResource(R.drawable.jrv_ic_trash),
-                            contentDescription = "Delete session",
+                            contentDescription = "Delete",
                             tint = c.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SessionsModalDialog(
-    sessions: List<ChatSession>,
-    activeSessionId: String,
-    onSelect: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val c = OneUi.colors
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .heightIn(max = 480.dp)
-                .clip(OneUiShapes.Panel)
-                .background(c.surface)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Local conversations", style = OneUi.type.sectionHeader, color = c.onSurface)
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(sessions, key = { it.id }) { s ->
-                    OneUiListRow(
-                        title = s.title.ifBlank { "Conversation" },
-                        summary = "${s.messageCount} messages · Stored locally only",
-                        value = if (s.id == activeSessionId) "Active" else null,
-                        showDivider = true,
-                        trailing = {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .recoilClickable(RecoilKind.Button, CircleShape) { onDelete(s.id) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    // ONEUI-FALLBACK: delete
-                                    painterResource(R.drawable.jrv_ic_trash),
-                                    contentDescription = "Delete",
-                                    tint = c.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        },
-                        onClick = { onSelect(s.id) },
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                OneUiCapsuleButton(text = "Close", onClick = onDismiss)
             }
         }
     }

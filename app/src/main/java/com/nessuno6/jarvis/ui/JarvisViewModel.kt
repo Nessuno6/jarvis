@@ -45,6 +45,8 @@ data class JarvisUiState(
     val inputDraft: String = "",
     val isThinking: Boolean = false,
     val isListeningVoice: Boolean = false,
+    val voiceRmsLevel: Float = 0.22f,
+    val isSettingsOpen: Boolean = false,
     val isUnlocked: Boolean = true,
     val toastMessage: String? = null,
     // Privacy & API settings
@@ -67,6 +69,7 @@ data class JarvisUiState(
     val speakReplies: Boolean = false,
     val screenPrivacyFlagSecure: Boolean = false,
     val biometricLockEnabled: Boolean = false,
+    val nowBarLiveEnabled: Boolean = false,
     // Connected ecosystem state
     val siStatus: SiConnectionStatus = SiConnectionStatus.NOT_INSTALLED,
     val siStats: SiStats? = null,
@@ -141,6 +144,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                     speakReplies = prefs.speakReplies,
                     screenPrivacyFlagSecure = prefs.screenPrivacyFlagSecure,
                     biometricLockEnabled = prefs.biometricLockEnabled,
+                    nowBarLiveEnabled = prefs.nowBarLiveEnabled,
                 )
             }
             refreshEcosystemStatus()
@@ -159,7 +163,25 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setVoiceListening(listening: Boolean) {
-        _state.update { it.copy(isListeningVoice = listening) }
+        _state.update {
+            it.copy(
+                isListeningVoice = listening,
+                voiceRmsLevel = if (listening) 0.32f else 0.22f,
+            )
+        }
+        syncNowBarNotification()
+    }
+
+    fun updateVoiceRms(rmsdB: Float) {
+        val norm = ((rmsdB + 2f) / 12f).coerceIn(0.20f, 1f)
+        _state.update {
+            it.copy(voiceRmsLevel = it.voiceRmsLevel * 0.45f + norm * 0.55f)
+        }
+    }
+
+    fun setSettingsOpen(open: Boolean) {
+        _state.update { it.copy(isSettingsOpen = open) }
+        if (open) refreshEcosystemStatus()
     }
 
     fun setUnlocked(unlocked: Boolean) {
@@ -258,6 +280,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 pendingCloudApproval = null,
             )
         }
+        syncNowBarNotification()
 
         viewModelScope.launch {
             if (!isEphemeral) {
@@ -318,6 +341,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 lastSpokenReply = if (st.speakReplies) completed.assistantMessage.text else null,
             )
         }
+        syncNowBarNotification()
     }
 
     fun executeAction(action: JarvisAction) {
@@ -532,6 +556,30 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun setBiometricLock(enabled: Boolean) {
         prefs.biometricLockEnabled = enabled
         _state.update { it.copy(biometricLockEnabled = enabled) }
+    }
+
+    fun setNowBarLiveEnabled(enabled: Boolean) {
+        prefs.nowBarLiveEnabled = enabled
+        _state.update { it.copy(nowBarLiveEnabled = enabled) }
+        if (enabled) {
+            syncNowBarNotification()
+            showToast("Jarvis Now Bar live notification enabled")
+        } else {
+            com.nessuno6.jarvis.JarvisLiveService.stop(ctx)
+            showToast("Now Bar live notification turned off")
+        }
+    }
+
+    fun syncNowBarNotification() {
+        val st = _state.value
+        if (!prefs.nowBarLiveEnabled) return
+        val (status, detail, chip) = when {
+            st.isListeningVoice -> Triple("Listening", "Speak to Jarvis...", "Listen")
+            st.isThinking -> Triple("Thinking", "Processing privately...", "Think")
+            st.isEphemeralSession -> Triple("Private", "Ephemeral session active", "Private")
+            else -> Triple(st.privacyMode.shortLabel, "Tap to ask Jarvis", "Jarvis")
+        }
+        com.nessuno6.jarvis.JarvisLiveService.update(ctx, status, detail, chip)
     }
 
     fun wipeAllLocalData() {

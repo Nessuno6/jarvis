@@ -9,9 +9,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Optional voice input (transcribed on-device via System Intelligence Whisper or Android SpeechRecognizer) -->
+    <!-- Optional voice input & Now Bar / Live Update notification -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Package visibility for all user ecosystem apps & safe action targets -->
     <queries>
@@ -61,6 +64,11 @@
         android:theme="@style/Theme.Jarvis"
         android:usesCleartextTraffic="false">
 
+        <!-- Samsung One UI Now Bar ongoing live activity support -->
+        <meta-data
+            android:name="com.samsung.android.support.ongoing_activity"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -98,11 +106,22 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Live Notification / Samsung Now Bar foreground service -->
+        <service
+            android:name=".JarvisLiveService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="jarvis_live_nowbar" />
+        </service>
+
         <!-- Quick Settings Tile to summon Jarvis from anywhere -->
         <service
             android:name=".JarvisTileService"
             android:exported="true"
-            android:icon="@drawable/oui_tw_ic_ai_assistant"
+            android:icon="@drawable/ic_jarvis_nowbar"
             android:label="@string/tile_jarvis_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
